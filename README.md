@@ -18,10 +18,14 @@ Status: 0.1.0, tested in game with mouse and chat commands on three monitors. To
 
 - **Run the second screen:** off, the plugins do it among themselves.
 - **Monitor for Auto:** where the windows whose own Monitor is Auto stand. The game's monitor is never used, so it isn't listed.
-- **Windows:** every window, with what it is doing and a button to show or hide it. Click a name for its settings: on or off,
-  monitor, share, fill, hide until needed. They are saved by the window's own plugin, so they show there too.
+- **Windows:** every window, each with a key that switches it on or off. Click a name for its settings: monitor, fill, hide
+  until needed. They are saved by the window's own plugin, so they show there too.
 - **Preview:** each monitor as laid out. Drag a window to move it, an edge or corner to size it, the wheel to scale it,
-  right-click for its automatic place. **Edit on 2nd screen** does the same on the monitor itself, also by touch.
+  right-click for its automatic place. Windows stand on a grid, and those left on automatic are sized to fit the monitor and
+  what they show. **Edit on 2nd screen** does the same on the monitor itself, also by touch; **Displays** there switches
+  windows on and off.
+- **Switching screens:** with more than one monitor to use, each window has a strip above it: the arrows send it to the
+  previous or next monitor, the cross hides it.
 
 When the first window in the list has **Fill its place** off, this plugin steps back and that window's own plugin runs the screen.
 

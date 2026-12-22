@@ -49,8 +49,40 @@ internal static class Program
         while (DateTime.UtcNow < end) { if (manager) Manager.Update(); foreach (var w in windows) w.Update(); Thread.Sleep(10); }
     }
 
-    private static int Main()
+    /// <summary>Pictures of the row with its strips, and of the editor, for a look: dotnet run -- pictures folder.</summary>
+    private static int Pictures(string to)
     {
+        string dir = Path.Combine(Path.GetTempPath(), "Protogen2ndScreenPictures");
+        Directory.CreateDirectory(dir);
+        VRage.FileSystem.MyFileSystem.Init(dir, dir);
+        string[] names = { "3D Star Map", "Damage Control", "DC: Ship", "DC: Damage log", "DC: Status board", "Docking Solutions", "Virtual Displays", "Route Plan", "Flight Info", "Camera One", "Camera Two", "Target" };
+        for (int i = 0; i < names.Length; i++) windows.Add(new Window(names[i], i, i == 0 ? 0 : 30) { On = i != 1 && i != 10 });
+        Manager.Load();
+        Run(1.5);
+        Save("row");
+        Manager.Edit(); Run(0.8); Save("editor");
+        New.SetPart("3D Star Map", new New.Part(0, 0, 0.5f, 0.5f)); New.SetPart("Virtual Displays", new New.Part(0.5f, 0, 0.5f, 0.5f)); Run(0.8);
+        foreach (var f in Forms()) if (f.Text.Contains("layout")) f.Invoke(new Action(() => { var b = (System.Drawing.Rectangle)f.GetType().GetField("listBtn", (System.Reflection.BindingFlags)36).GetValue(f); f.GetType().GetMethod("Press", (System.Reflection.BindingFlags)36).Invoke(f, new object[] { new System.Drawing.Point(b.X + 5, b.Y + 5), 10f }); }));
+        Run(0.6); Save("list");
+        New.ResetLayout();
+        Manager.WorldLeft(); foreach (var w in windows) w.Hub.Unload(); Manager.Unload();
+        return 0;
+        void Save(string what)
+        {
+            int k = 0;
+            foreach (var f in Forms()) f.Invoke(new Action(() => { using (var b = new System.Drawing.Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new System.Drawing.Rectangle(0, 0, f.Width, f.Height)); b.Save(Path.Combine(to, what + (f.Text.Contains("layout") ? "-edit" : "-row") + k++ + ".png")); } }));
+        }
+        List<System.Windows.Forms.Form> Forms()
+        {
+            var l = new List<System.Windows.Forms.Form>(); int me = Environment.ProcessId;
+            EnumWindows((h, x) => { GetWindowThreadProcessId(h, out int q); if (q == me && IsWindowVisible(h) && System.Windows.Forms.Control.FromHandle(h) is System.Windows.Forms.Form f) l.Add(f); return true; }, IntPtr.Zero);
+            return l;
+        }
+    }
+
+    private static int Main(string[] args)
+    {
+        if (args.Length == 2 && args[0] == "pictures") return Pictures(args[1]);
         // ---- the layout alone
         New.Mon M(string d, int n, int x, bool p = false) => new New.Mon { Device = d, Number = n, Primary = p, Bounds = new New.Box(x, 0, 1000, 800) };
         New.Member Mem(string n, int order, Dictionary<string, object> s) => new New.Member { Name = n, Order = order, Wanted = true, Shown = order >= 0, Full = order >= 0, Share = 30,
@@ -69,6 +101,40 @@ internal static class Program
         Check(New.MoveNext("map", ms, two[0], two) && (string)sMap["Monitor"] != "" && (string)sDc["Monitor"] == "2", "manager on Auto: moving the first window leaves the others where they are");
         sMap["Monitor"] = ""; sDc["Monitor"] = ""; ms[0].Write("Monitor", "2");
         Check(New.MoveNext("map", ms, two[0], two) && (string)sDc["Monitor"] == "", "manager on a set monitor: the others stay on Auto");
+
+        // ---- the automatic places: on the grid, no gaps, no overlaps, quick
+        string[] names = { "3D Star Map", "Damage Control", "DC: Ship", "DC: Damage log", "DC: Status board", "Docking Solutions", "Virtual Displays", "Route Plan", "Flight Info", "A", "B", "C", "D", "E", "F" };
+        var rnd = new Random(5);
+        int wrong = 0, wide = 0; long slow = 0;
+        string worst = "";
+        for (int round = 0; round < 400; round++)
+        {
+            int n = 1 + round % names.Length;
+            var auto = names.OrderBy(_ => rnd.Next()).Take(n).OrderBy(x => Array.IndexOf(names, x)).Select(x => new New.Member { Name = x, Share = x == names[0] ? 0 : 30 }).ToList();
+            var hand = new List<New.Part>();
+            for (int i = 0; round % 3 == 0 && i < 1 + round % 4; i++) hand.Add(New.Clamp(new New.Part((float)rnd.NextDouble(), (float)rnd.NextDouble(), 0.1f + (float)rnd.NextDouble() * 0.4f, 0.1f + (float)rnd.NextDouble() * 0.4f)));
+            var area = round % 5 == 4 ? new New.Box(0, 0, 1200, 1870) : new New.Box(0, 0, 2560, 1550);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var r = New.AutoPlaces(area, auto, hand, new[] { "right", "left", "top", "bottom" }[round / 7 % 4]);
+            slow = Math.Max(slow, sw.ElapsedMilliseconds);
+            var cells = new int[New.Grid, New.Grid];
+            foreach (var h in hand) Fill(cells, h, 1000);
+            foreach (var p in r) Fill(cells, p, 1);
+            var flat = cells.Cast<int>().ToList();
+            bool full = hand.Count > 0 || flat.All(c => c == 1);
+            if (r.Length != n || !full || (hand.Count == 0 && flat.Any(c => c > 1))) { wrong++; worst = n + " windows, round " + round; }
+            if (hand.Count == 0 && n > 2) foreach (var (p, m) in r.Zip(auto)) { double a = p.W * area.W / (p.H * area.H) / New.ShapeOf(m).Aspect; if (a > 3 || a < 1 / 3.0) wide++; }
+        }
+        Check(wrong == 0, "automatic places fill the screen without overlaps (400 mixes) " + worst);
+        Check(wide <= 40, "of three or more, few windows are far from the shape they want: " + wide);
+        Check(slow < 60, "worked out quickly: " + slow + " ms at most");
+        var on = New.Clamp(new New.Part(0.123f, 0.456f, 0.31f, 0.29f));
+        Check(new[] { on.X, on.Y, on.X + on.W, on.Y + on.H }.All(v => Math.Abs(v * New.Grid - Math.Round(v * New.Grid)) < 0.001), "a box by hand goes on the grid");
+        var t = D(""); t["On"] = false; var tm = Mem("t", 50, t); tm.SetShown = v => tm.Shown = v; tm.Shown = false;
+        Check(New.Toggle(tm) && (bool)t["On"] && tm.Shown, "one press switches a window on and shows it");
+        tm.Shown = false; Check(New.Toggle(tm) && (bool)t["On"] && tm.Shown, "a hidden one comes back");
+        Check(New.Toggle(tm) && !(bool)t["On"], "a shown one is switched off");
+        Check(New.Next(two, "2", -1).Device == "3" && New.Next(new List<New.Mon> { M("a", 1, 0), M("b", 2, 1000), M("c", 3, 2000) }, "a", -1).Device == "c", "previous monitor, round the end");
 
         // ---- with real windows
         string dir = Path.Combine(Path.GetTempPath(), "Protogen2ndScreenTests");
@@ -124,6 +190,12 @@ internal static class Program
         Check(Titles().Count == 0, "no window left: " + string.Join(", ", Titles()));
         Check(File.ReadAllText(Path.Combine(dir, "Storage", "Protogen2ndScreen", "Settings.ini")).Contains("Enabled=on"), "the settings are saved");
         return Done();
+    }
+
+    private static void Fill(int[,] c, New.Part p, int by)
+    {
+        for (int x = (int)Math.Round(p.X * New.Grid); x < (int)Math.Round((p.X + p.W) * New.Grid); x++)
+            for (int y = (int)Math.Round(p.Y * New.Grid); y < (int)Math.Round((p.Y + p.H) * New.Grid); y++) c[x, y] += by;
     }
 
     private static int Done() { Console.WriteLine((count - bad) + "/" + count + " checks passed"); return bad; }

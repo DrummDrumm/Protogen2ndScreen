@@ -21,14 +21,13 @@ namespace Protogen2ndScreen;
 internal sealed class SettingsScreen : MyGuiScreenBase
 {
     private const float RowH = 0.046f, W = 0.86f, H = 0.94f, CtrlW = 0.17f, MinBack = 0.96f;
-    private const int RowsAPage = 9;
     private static readonly Vector4 Tint = new Vector4(0.02f, 0.03f, 0.05f, 0.82f), Gold = new Vector4(1f, 0.75f, 0.35f, 1), Grey = new Vector4(0.75f, 0.75f, 0.75f, 1);
     private static readonly string[] Pages = { "Screens", "Help" };
     private static readonly string[] Sides = { "right", "left", "top", "bottom" }, SideNames = { "Right", "Left", "Top", "Bottom" };
 
     private static SettingsScreen open;
     // kept while the game runs
-    private static int page, listPage, screen;
+    private static int page, screen;
     private static string picked;
 
     private readonly SecondScreenHub.Editor editor = new SecondScreenHub.Editor();
@@ -126,21 +125,21 @@ internal sealed class SettingsScreen : MyGuiScreenBase
             i => { Config.Monitor = mons[i].Key; Manager.Relayout(); });
         if (!SecondScreenHub.Available) Note("Needs a second monitor: nothing opens over the game.");
         Section("WINDOWS");
-        int pages = Math.Max(1, (all.Count + RowsAPage - 1) / RowsAPage);
-        listPage = Math.Max(0, Math.Min(listPage, pages - 1));
         if (all.Count == 0) { Note("No plugin with a second-screen window is loaded."); Note("The Help tab lists those that have one."); }
-        foreach (var m in all.Skip(listPage * RowsAPage).Take(RowsAPage)) WindowRow(m);
-        if (pages > 1)
-            Buttons(("Previous", "", () => { listPage = Math.Max(0, listPage - 1); remake = true; }),
-                ("Page " + (listPage + 1) + " of " + pages + ": next", "", () => { listPage = (listPage + 1) % pages; remake = true; }));
-        else if (all.Any(m => m.Wanted))
-            Buttons(("Show all", "Shows every window that is on.", () => ShowAll(all, true)), ("Hide all", "Hides every window for now; the buttons on the second screen stay.", () => ShowAll(all, false)));
+        else
+        {
+            for (int i = 0; i < all.Count; i++) WindowKeys(all[i], i % 2, i / 2);
+            y += (all.Count + 1) / 2 * KeyRow + 0.004f;
+            if (all.Any(m => m.Wanted))
+                Buttons(("Show all", "Shows every window that is on.", () => ShowAll(all, true)), ("Hide all", "Hides every window for now; the buttons on the second screen stay.", () => ShowAll(all, false)));
+        }
         EndColumn();
 
         // ---- right: the monitors, and the picked window's settings
         Column(rightL, rightL + 0.14f, top);
         var screens = Manager.Hub.Previews();
         screen = Math.Max(0, Math.Min(screen, screens.Count - 1));
+        if (screens.Count > 1) y += 0.012f;   // inside the panel
         if (screens.Count > 1)
             Buttons(screens.Take(4).Select((s, i) => ((i == screen ? "> " : "") + s.Title, "Shows " + s.Title + " below.", (Action)(() => { screen = i; remake = true; }))).ToArray());
         const float ph = 0.27f;
@@ -161,27 +160,25 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         remake = true;
     }
 
-    /// <summary>A window in the list: its name picks it, then what it is doing and a button to show or hide it.</summary>
-    private void WindowRow(SecondScreenHub.Member m)
+    private const float KeyRow = 0.041f;
+
+    /// <summary>A window in the list, two to a row: its name picks it (its settings show on the right), and a key switches it on or off.</summary>
+    private void WindowKeys(SecondScreenHub.Member m, int column, int row)
     {
-        float nameW = 0.17f, x = labelX + 0.004f, end = controlX + CtrlW + 0.045f, showW = 0.075f;
-        Controls.Add(new MyGuiControlButton(new Vector2(x + nameW / 2, y), text: new StringBuilder(Short(m.Name, 19)), toolTip: m.Name + ": shows its settings on the right.",
+        const float switchW = 0.066f;
+        float x0 = labelX + 0.004f, half = (controlX + CtrlW + 0.045f - x0) / 2, x = x0 + column * half, at = y + row * KeyRow, nameW = half - switchW - 0.008f;
+        string state = SecondScreenHub.StateOf(m);
+        Controls.Add(new MyGuiControlButton(new Vector2(x + nameW / 2, at), text: new StringBuilder(Short(m.Name, 16)), toolTip: m.Name + ": " + state + ". Shows its settings on the right.", textScale: 0.7f,
             originAlign: MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER, onButtonClick: _ => { picked = m.Name; remake = true; })
-            { VisualStyle = MyGuiControlButtonStyleEnum.Rectangular, Size = new Vector2(nameW - 0.004f, 0.038f), Checked = m.Name == picked });
-        Controls.Add(new MyGuiControlLabel(new Vector2(x + nameW + 0.01f, y), text: Manager.State(m), textScale: 0.7f, originAlign: MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER)
-            { ColorMask = m.Shown ? Gold : Grey });
-        bool on = m.Read("On", m.Wanted);
-        string text = !on ? "Turn on" : m.Wanted ? m.Shown ? "Hide" : "Show" : null;
-        if (text != null)
-            Controls.Add(new MyGuiControlButton(new Vector2(end - showW / 2, y), text: new StringBuilder(text),
-                toolTip: on ? "For now only: the next world opens it again." : "Switches its second-screen window on, in its own plugin's settings.",
-                originAlign: MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER, onButtonClick: _ =>
-                {
-                    if (!on) Write(m, "On", true); else try { m.SetShown(!m.Shown); } catch { }
-                    Manager.Relayout();
-                    remake = true;
-                }) { VisualStyle = MyGuiControlButtonStyleEnum.Rectangular, Size = new Vector2(showW, 0.038f) });
-        y += RowH;
+            { VisualStyle = MyGuiControlButtonStyleEnum.Rectangular, Size = new Vector2(nameW, 0.036f), Checked = m.Name == picked });
+        Controls.Add(new MyGuiControlButton(new Vector2(x + nameW + 0.002f + switchW / 2, at), text: new StringBuilder(state == "off" ? "Off" : state == "shown" ? "On" : char.ToUpperInvariant(state[0]) + state.Substring(1)), textScale: 0.65f,
+            toolTip: state == "off" ? "Switches it on." : state == "hidden" ? "Shows it again." : "Switches it off (saved in its own plugin's settings).",
+            originAlign: MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER, onButtonClick: _ =>
+            {
+                if (!SecondScreenHub.Toggle(m)) Say = "That is changed in " + m.Name + "'s own settings.";
+                Manager.Relayout();
+                remake = true;
+            }) { VisualStyle = MyGuiControlButtonStyleEnum.Rectangular, Size = new Vector2(switchW, 0.036f), Checked = state != "off" });
     }
 
     private void Write(SecondScreenHub.Member m, string key, object value)
@@ -196,15 +193,10 @@ internal sealed class SettingsScreen : MyGuiScreenBase
     {
         Section(m.Name.ToUpperInvariant());
         if (m.Get == null) { Note("Set in its own plugin (it is older than this one)."); return; }
-        if (m.Read<object>("On", null) is bool on)
-            Check("On", "Its second-screen window is on. Saved in its own plugin's settings, like everything here.", on, v => Write(m, "On", v));
         if (m.Read<string>("Monitor", null) is string mon)
             Combo("Monitor", "Which monitor it stands on. Auto: with the others.", mons.ConvertAll(c => c.Value), Math.Max(0, mons.FindIndex(c => c.Key == mon)), i => Write(m, "Monitor", mons[i].Key));
         if (m.Read<string>("Side", null) is string side)
             Combo("Others' side", "Where the other windows stand beside it.", SideNames, Math.Max(0, Array.IndexOf(Sides, side)), i => Write(m, "Side", Sides[i]));
-        else if (m.Read<object>("Share", null) is int share)
-            Slider("Share", share, 10, 70, v => Write(m, "Share", (int)Math.Round(v)), v => (int)Math.Round(v) + "%",
-                "How much of the monitor the column beside the 3D Star Map takes (the biggest share of the windows in it counts). A window placed by hand keeps its size.");
         if (m.Read<object>("Fill", null) is bool fill)
             Check("Fill its place", "Without a border, in its place. Off: a normal window you move, while it is the only one.", fill, v => Write(m, "Fill", v));
         if (m.Read<object>("Auto", null) is bool auto)
@@ -334,7 +326,9 @@ internal sealed class SettingsScreen : MyGuiScreenBase
         ("WINDOWS IT RUNS", "3D Star Map, Damage Control, Docking Solutions, Virtual Displays, and the Route Planner's Route Plan and Flight Info, whichever are loaded. " +
             "Other plugins can add panels too: the README has the one file they copy. None of them needs this plugin; without it they share the screen among themselves."),
         ("PLACING THEM", "In the preview, or with Edit on 2nd screen: drag a window to move it, an edge or corner to size it, the mouse wheel to scale it, right-click for its automatic place. " +
-            "By touch in the editor: one finger moves, two size, a double tap puts it back. Next screen moves the picked window to another monitor. Windows left on automatic share the free space."),
+            "They stand on a grid. By touch in the editor: one finger moves, two size, a double tap puts it back. Displays there switches windows on and off. Windows left on automatic are sized to fit the free space and what they show."),
+        ("SWITCHING SCREENS", "With more than one monitor to use, each window has a strip above it: the arrows send it to the previous or next monitor, the cross hides it. Its button in the row brings it back. " +
+            "The same arrows are on the boxes in the layout editor."),
         ("A NORMAL WINDOW", "When the first window in the list has Fill its place off, this plugin steps back and that window's own plugin runs the screen, as it does without this one."),
         ("CHAT COMMANDS", "/screens opens this window. /screens list, show <window>, hide <window>, next <window> (to the next monitor), edit, reset (the layout), on, off. " +
             "The start of a window's name is enough: /screens hide route."),
@@ -342,19 +336,22 @@ internal sealed class SettingsScreen : MyGuiScreenBase
 
     private void HelpPage(float top)
     {
-        float x = -W / 2 + 0.04f;
-        Column(x, W / 2 - 0.03f - CtrlW - 0.055f, top);
+        // a scrolling box that ends above the line and the buttons at the bottom
+        var box = new MyGuiControlMultilineText(new Vector2(-W / 2 + 0.03f, top), new Vector2(W - 0.06f, H / 2 - 0.115f - top), textScale: 0.75f,
+            textAlign: MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_TOP, drawScrollbarV: true, drawScrollbarH: false,
+            textBoxAlign: MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_TOP);
+        box.OriginAlign = MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_TOP;
+        bool first = true;
         foreach (var (title, text) in Help)
         {
-            Section(title);
-            foreach (var line in Wrap(text, 118).Split('\n'))
-            {
-                Controls.Add(new MyGuiControlLabel(new Vector2(x + 0.01f, y), text: line, textScale: 0.7f, originAlign: MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER) { ColorMask = Grey });
-                y += 0.026f;
-            }
-            y += 0.01f;
+            if (!first) box.AppendLine();
+            first = false;
+            box.AppendText(title, "White", 0.8f, Gold);
+            box.AppendLine();
+            box.AppendText(text, "Blue", 0.72f, new Vector4(0.9f, 0.9f, 0.9f, 1));
+            box.AppendLine();
         }
-        EndColumn();
+        Controls.Add(box);
     }
 
     // ------------------------------------------------------------------ layout helpers (as in the other plugins' windows)

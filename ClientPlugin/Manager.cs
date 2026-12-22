@@ -124,8 +124,7 @@ internal static class Manager
         return m.Name + (show ? ": shown." : ": hidden.");
     }
 
-    public static string State(SecondScreenHub.Member m) =>
-        !m.Read("On", m.Wanted) ? "off" : !m.Wanted ? "waiting" : m.Shown ? "shown" : m.Read("Auto", false) ? "comes up by itself" : "hidden";
+    public static string State(SecondScreenHub.Member m) => SecondScreenHub.StateOf(m);
 
     public static string List()
     {
