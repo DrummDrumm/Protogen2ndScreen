@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<PluginData xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="GitHubPlugin">
+  <!-- The ID of your plugin, never change this -->
+  <Id>69BF4CA6-3535-4D88-A688-852362509B06</Id>
+  <!-- GitHub repository: owner/repo -->
+  <RepoId>DrummDrumm/Protogen2ndScreen</RepoId>
+  <FriendlyName>Protogen Systems 2nd Screen</FriendlyName>
+  <Author>DrummDrumm</Author>
+  <Tooltip>Runs the second screens the Protogen plugins share, with one settings window for all of them.</Tooltip>
+  <Description>
+    Lays out the second-screen windows of the Protogen Systems plugins (3D Star Map, Damage Control, Docking Solutions, Virtual Displays, Route Planner) on your other monitors, and any panel another plugin adds. One settings window shows, hides, places and sizes them all, and moves them between monitors, by mouse or touch.
+
+    It draws nothing itself and never uses the monitor the game is on, so it needs a second monitor and at least one plugin with a window. The plugins also work without it.
+
+    /screens opens the settings.
+
+    Bugs and requests: https://github.com/DrummDrumm/Protogen2ndScreen/issues
+    Discord (help, bugs, requests): https://discord.gg/7385kKGj8T
+  </Description>
+  <SourceDirectories>
+    <Directory>ClientPlugin</Directory>
+  </SourceDirectories>
+  <Commit>0000000000000000000000000000000000000000</Commit>
+  <!-- CoreCLR = Pulsar Interim (.NET 10). Legacy (CLR, .NET Framework 4.8) builds but is untested, so it is left out. -->
+  <Runtimes>CoreCLR</Runtimes>
+  <Platforms>Windows</Platforms>
+</PluginData>
