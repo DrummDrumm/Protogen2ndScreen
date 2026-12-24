@@ -173,6 +173,41 @@ internal static class Program
         Manager.Hub.EndEditAny(); Run(0.8);
         Check(Titles().All(t => !t.Contains("layout")), "and closes");
 
+        // ---- version 9: the editor's windows
+        var sw9 = System.Diagnostics.Stopwatch.StartNew();
+        bool up = Manager.Hub.StartEdit(); long took = sw9.ElapsedMilliseconds;
+        Check(up && took < 150, "the editor opens without the game waiting for its window: " + took + " ms");
+        Manager.Hub.EndEdit();
+        Check(Manager.Hub.StartEdit(), "ended before it was up and started again"); Run(1.2);
+        Check(New.EditingAny && Titles().Count(t => t.Contains("layout")) == 1, "the first one's closing doesn't end the second");
+        foreach (var f in Layouts()) f.BeginInvoke(new Action(f.Close)); // as Done does
+        Thread.Sleep(500);
+        Check(!New.EditingAny, "closed by itself: the editing has ended, without a Tick");
+        Check(Manager.Hub.StartEdit(), "and starts again without a Tick in between"); Run(0.8);
+        Check(Titles().Count(t => t.Contains("layout")) == 1, "with its window");
+        Thread.Sleep(5500); // the plugin stops running: a world closing, or the wrong kind of world
+        Check(Titles().All(t => !t.Contains("layout")) && !New.EditingAny, "nobody running it: it closes and the editing ends");
+        Check(!Manager.Hub.StartEdit() && !New.EditingAny, "refused while the plugin isn't running");
+        Run(1.5);
+        Check(Rows() == 1, "running again: the row is back");
+        Check(Manager.Hub.StartEdit(), "and the editor opens again"); Run(0.6); Manager.Hub.EndEdit(); Run(0.6);
+
+        // ---- version 9: the layout file
+        New.SetPart("Damage Control", new New.Part(0, 0, 0.5f, 0.5f)); New.SetPart("Damage Control", new New.Part(0.5f, 0, 0.5f, 0.5f));
+        string file = New.LayoutPath;
+        Check(File.ReadAllText(file).Contains("Damage Control|0.5|0|0.5|0.5") && !File.Exists(file + ".tmp"), "the layout is replaced in one step");
+        Check(Old.GetPart("Damage Control", out var seen) && seen.X == 0.5f, "an older copy reads it");
+        string before = File.ReadAllText(file);
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            AppDomain.CurrentDomain.SetData(New.LayoutKey, "changed"); // another plugin wrote it
+            New.SetPart("Virtual Displays", new New.Part(0, 0, 0.5f, 0.5f));
+        }
+        Check(File.ReadAllText(file) == before, "a layout that can't be read isn't written over");
+        Thread.Sleep(2100);
+        Check(New.GetPart("Damage Control", out var again) && again.X == 0.5f, "and is read once it can be");
+        New.ResetLayout(); Run(1);
+
         map.Fill = false; Run(1.8);
         Check(!Manager.Leading && map.Hub.Leads() && Rows() == 1, "first window set to a normal window: its own plugin leads");
         map.Fill = true; Run(1.8);
@@ -200,6 +235,12 @@ internal static class Program
 
     private static int Done() { Console.WriteLine((count - bad) + "/" + count + " checks passed"); return bad; }
     private static bool Clear(Window a, Window b) => a.Box.X + a.Box.W <= b.Box.X || b.Box.X + b.Box.W <= a.Box.X || a.Box.Y + a.Box.H <= b.Box.Y || b.Box.Y + b.Box.H <= a.Box.Y;
+    private static List<System.Windows.Forms.Form> Layouts()
+    {
+        var l = new List<System.Windows.Forms.Form>(); int me = Environment.ProcessId;
+        EnumWindows((h, x) => { GetWindowThreadProcessId(h, out int q); if (q == me && IsWindowVisible(h) && System.Windows.Forms.Control.FromHandle(h) is System.Windows.Forms.Form f && f.Text.Contains("layout")) l.Add(f); return true; }, IntPtr.Zero);
+        return l;
+    }
     private static int Rows() => Titles().Count(t => t.StartsWith("Protogen Systems - second screen") && !t.Contains("layout"));
 
     private delegate bool EnumProc(IntPtr h, IntPtr l);
