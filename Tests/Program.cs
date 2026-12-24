@@ -153,6 +153,8 @@ internal static class Program
         Run(2.5);
         Check(Manager.Leading && Manager.Hub.Leads() && !map.Hub.Leads(), "the manager leads older copies");
         Check(Rows() == 1, "one row, not two: " + Rows());
+        Check(Entries() == 1, "the row is the one entry in Alt+Tab: " + Entries());
+        Raising();
         Check(map.At == mons[0].Device && dc.At == map.At && vd.At == map.At, "all on one monitor, not the game's");
         Check(Clear(map, dc) && Clear(map, vd) && Clear(dc, vd), "nothing overlaps");
         Check(dc.Box.X < map.Box.X, "the map's own side setting is kept (left)");
@@ -164,8 +166,9 @@ internal static class Program
         if (mons.Count > 1)
         {
             Check(Manager.Hub.MoveNext("Virtual Displays"), "a window moves to the next monitor"); Run(1.5);
-            Check(vd.At == mons[1].Device && map.At == mons[0].Device && Rows() == 2, "it stands there, with a row on each");
-            Check(Manager.Hub.MoveNext("Virtual Displays"), "and back"); Run(1.5);
+            Check(vd.At == New.Next(mons, mons[0].Device).Device && map.At == mons[0].Device && Rows() == 2, "it stands there, with a row on each");
+            Check(Entries() == 1, "two rows, one entry in Alt+Tab: " + Entries());
+            Check(Manager.Hub.MoveNext("Virtual Displays", -1), "and back"); Run(1.5);
             Check(vd.At == mons[0].Device && Rows() == 1, "the empty monitor's row is gone");
         }
         Check(Manager.Edit().StartsWith("Editing"), "the editor opens"); Run(0.8);
@@ -242,6 +245,57 @@ internal static class Program
         return l;
     }
     private static int Rows() => Titles().Count(t => t.StartsWith("Protogen Systems - second screen") && !t.Contains("layout"));
+
+    // ---- one entry in Alt+Tab (version 10)
+    private sealed class Plain : System.Windows.Forms.Form
+    {
+        public bool Fills = true;
+        public Plain(string name) { Text = name; FormBorderStyle = System.Windows.Forms.FormBorderStyle.None; StartPosition = System.Windows.Forms.FormStartPosition.Manual; Bounds = new System.Drawing.Rectangle(-20000, -20000, 200, 100); HandleCreated += (s, e) => New.TouchReady(this); }
+        protected override bool ShowWithoutActivation => true;
+        protected override System.Windows.Forms.CreateParams CreateParams { get { var cp = base.CreateParams; cp.ExStyle = New.Listed(cp.ExStyle, Fills); return cp; } }
+    }
+
+    /// <summary>What picking the row does, without taking the focus: windows that fill come up under it, a normal one stays where it is.</summary>
+    private static void Raising()
+    {
+        Check(New.Listed(0x00040000, true) == 0x08000080 && New.Listed(0x00000080, false) == 0x08040000, "the styles");
+        var made = new List<Plain>();
+        var up = new ManualResetEvent(false);
+        var t = new Thread(() =>
+        {
+            for (int i = 0; i < 3; i++) made.Add(new Plain("raise " + i) { Fills = i < 2 });
+            foreach (var f in made) { f.Show(); SetWindowPos(f.Handle, (IntPtr)1, 0, 0, 0, 0, 0x0013); } // to the bottom
+            up.Set();
+            System.Windows.Forms.Application.Run();
+        }) { IsBackground = true };
+        t.SetApartmentState(ApartmentState.STA); t.Start(); up.WaitOne(5000);
+        IntPtr h0 = made[0].Handle2(), h1 = made[1].Handle2(), h2 = made[2].Handle2(), row = IntPtr.Zero;
+        foreach (var h in Order()) if (System.Windows.Forms.Control.FromHandle(h) is System.Windows.Forms.Form f && f.Text == "Protogen Systems - second screen") row = h;
+        typeof(New).GetMethod("RaiseAll", (System.Reflection.BindingFlags)40).Invoke(null, new object[] { row });
+        var o = Order();
+        int r = o.IndexOf(row), a = o.IndexOf(h0), b = o.IndexOf(h1), c = o.IndexOf(h2);
+        Check(r >= 0 && r < a && r < b, "picked: the windows are under the row " + r + " " + a + " " + b);
+        Check(Math.Max(a, b) - r <= 2, "and right under it");
+        Check(c > Math.Max(a, b), "a normal window isn't raised with them " + c);
+        int before = Entries();
+        made[0].Invoke(new Action(() => { made[0].Fills = false; made[0].FormBorderStyle = System.Windows.Forms.FormBorderStyle.Sizable; New.Relist(made[0]); }));
+        Check(Entries() == before + 1 && made[0].Visible, "made a normal window: it has its own entry");
+        made[0].Invoke(new Action(() => { made[0].Fills = true; made[0].FormBorderStyle = System.Windows.Forms.FormBorderStyle.None; New.Relist(made[0]); }));
+        Check(Entries() == before && made[0].Visible, "filling again: it has none");
+        made[0].Invoke(new Action(() => { foreach (var f in made) f.Close(); System.Windows.Forms.Application.ExitThread(); }));
+        t.Join(3000);
+    }
+    private static IntPtr Handle2(this System.Windows.Forms.Form f) => (IntPtr)f.Invoke(new Func<IntPtr>(() => f.Handle));
+    private static List<IntPtr> Order() { var l = new List<IntPtr>(); EnumWindows((h, x) => { l.Add(h); return true; }, IntPtr.Zero); return l; }
+    /// <summary>This process's windows that Alt+Tab lists.</summary>
+    private static int Entries()
+    {
+        int n = 0, me = Environment.ProcessId;
+        EnumWindows((h, x) => { GetWindowThreadProcessId(h, out int q); if (q == me && IsWindowVisible(h) && (GetWindowLong(h, -20) & 0x40000) != 0) n++; return true; }, IntPtr.Zero);
+        return n;
+    }
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int ht, uint flags);
 
     private delegate bool EnumProc(IntPtr h, IntPtr l);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc p, IntPtr l);
